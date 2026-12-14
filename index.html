@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab บล็อกเชน Immutable Ledger และ P2P</title>
+<meta name="claude:search" content="Lab โต้ตอบภาษาไทยสำหรับนักศึกษาเรื่อง Blockchain มีสามตอน คือ Traditional Ledger, Immutable Ledger และ Distributed P2P Network ผู้เรียนแก้ข้อมูลใน Block เพื่อดูค่า Hash เปลี่ยนและ Chain ขาด แล้วลองแฮก Peer ในเครือข่ายจำลอง 6 เครื่อง พร้อมรายการภารกิจที่ติ๊กให้อัตโนมัติ เป็น blockchain demo หรือ simulator หน้าเดียว หน้าตาแนวเทคโนโลยีโทนมืด มีโซ่หมุนรอบ Block ที่ส่วนหัว">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* แผน: ห้องควบคุมเครือข่ายโทนมืด เส้นกริดจาง สีฟ้าไซแอนสำหรับระบบ สีเหลืองอำพันสำหรับ Block และโซ่ จุดเด่นเดียวคือโซ่หมุนรอบ Block ที่หัวหน้า */
+:root{color-scheme:dark;--bg:#060a14;--surface:#0c1424;--ink:#e6f1ff;--muted:#8d9dbf;--line:#1f2f4f;--accent:#ffc233;--block:#ffc233;--cy:#2ee6ff;--ok:#3ddc97;--okbg:#0c2c22;--bad:#ff5f7a;--badbg:#35101c;--warnbg:#33290c;
+--display:"Chakra Petch","IBM Plex Sans Thai",sans-serif;--body:"IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;--mono:"IBM Plex Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:16px/1.65 var(--body);background:var(--bg) linear-gradient(rgba(46,230,255,.045) 1px,transparent 1px) 0 0/44px 44px,var(--bg);background-image:linear-gradient(rgba(46,230,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(46,230,255,.045) 1px,transparent 1px),radial-gradient(900px 420px at 85% -60px,rgba(46,230,255,.13),transparent 70%);background-size:44px 44px,44px 44px,auto;background-color:var(--bg)}
+main{max-width:1080px;margin:0 auto;padding:28px 16px 56px;display:flex;flex-direction:column;gap:24px}
+h1,h2{font-family:var(--display);line-height:1.25;margin:0;text-wrap:balance}
+p{margin:0;max-width:68ch}
+code,.mono{font-family:var(--mono);font-size:.86em}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.panel{position:relative;background:linear-gradient(180deg,rgba(18,30,54,.92),rgba(10,17,32,.92));border:1px solid var(--line);border-radius:4px;padding:24px 22px 22px;display:flex;flex-direction:column;gap:16px;box-shadow:0 0 0 1px rgba(46,230,255,.04),0 18px 40px -24px #000}
+.panel::before{content:"";position:absolute;left:-1px;top:-1px;width:64px;height:20px;border-left:2px solid var(--cy);border-top:2px solid var(--cy);pointer-events:none}
+.btn{border:1px solid var(--cy);background:var(--cy);color:#03131a;border-radius:3px;padding:7px 14px;cursor:pointer;font-weight:600;transition:box-shadow .2s,background .2s}
+.btn:hover:not(:disabled){box-shadow:0 0 16px rgba(46,230,255,.55)}
+.btn.ghost{background:rgba(46,230,255,.06);color:var(--cy);border-color:rgba(46,230,255,.45)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pill{display:inline-block;border-radius:3px;padding:1px 9px;font-size:.8rem;font-weight:600;background:var(--okbg);color:var(--ok);border:1px solid currentColor}
+.pill.bad{background:var(--badbg);color:var(--bad)}.pill.warn{background:var(--warnbg);color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center;padding:8px 6px 4px}
+@media (max-width:720px){header{grid-template-columns:1fr}.gyro{width:170px!important;margin:0 auto;order:-1}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;font-family:var(--mono);font-size:.78rem}
+.chips span{border:1px solid rgba(46,230,255,.4);color:var(--cy);padding:2px 10px;border-radius:3px;background:rgba(46,230,255,.06)}
+.chips span.am{border-color:rgba(255,194,51,.5);color:var(--accent);background:rgba(255,194,51,.07)}
+header h1{font-size:clamp(1.7rem,4.4vw,2.7rem);font-weight:700;margin:12px 0;letter-spacing:.01em}
+header h1 em{font-style:normal;color:var(--cy);text-shadow:0 0 22px rgba(46,230,255,.55)}
+header h1 b{color:var(--accent);text-shadow:0 0 22px rgba(255,194,51,.45)}
+header p{color:var(--muted)}
+.progress{display:flex;align-items:center;gap:12px;margin-top:16px;font-weight:600;font-family:var(--mono);font-size:.9rem}
+.bar{flex:1;max-width:320px;height:8px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--block));box-shadow:0 0 12px var(--cy);transition:width .3s}
+.gyro{position:relative;width:240px;aspect-ratio:1;perspective:760px}
+.orbit{position:absolute;inset:0}
+.o1{transform:rotateX(66deg) rotateY(-16deg)}
+.o2{transform:rotateX(-58deg) rotateY(34deg)}
+.o3{transform:rotateY(72deg) rotateX(12deg)}
+.spin{display:block;width:100%;height:100%;overflow:visible;animation:spin 16s linear infinite;filter:drop-shadow(0 0 7px rgba(255,194,51,.75))}
+.o2 .spin{animation-duration:10s;animation-direction:reverse;filter:drop-shadow(0 0 7px rgba(46,230,255,.8))}
+.o3 .spin{animation-duration:22s;opacity:.55}
+.core{position:absolute;left:50%;top:50%;width:64px;height:72px;margin:-36px 0 0 -32px;animation:bob 3.2s ease-in-out infinite;filter:drop-shadow(0 0 16px rgba(255,194,51,.8))}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bob{50%{transform:translateY(-7px)}}
+</style>
+<header>
+  <div>
+    <div class="chips"><span>บล็อกเชนในอุตสาหกรรมดิจิทัล</span><span class="am">LAB</span></div>
+    <h1><em>Immutable Ledger</em> และ <b>Distributed P2P Network</b></h1>
+    <p>ลองเป็น Hacker แก้ข้อมูลในบัญชี 3 แบบ แล้วสังเกตว่าระบบไหนจับได้ ระบบไหนจับไม่ได้ ทำภารกิจในแต่ละตอนให้ครบ ระบบจะติ๊กให้เองเมื่อทำสำเร็จ</p>
+    <div class="progress"><span id="progText">ภารกิจสำเร็จ 0/7</span><div class="bar"><i id="progBar"></i></div></div>
+  </div>
+  <div class="gyro" aria-hidden="true">
+    <div class="orbit o1"><svg class="spin" viewBox="-120 -120 240 240"><g fill="none" stroke="#ffc233" stroke-linecap="round"><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(0.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(15.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(30.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(45.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(60.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(75.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(90.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(105.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(120.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(135.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(150.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(165.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(180.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(195.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(210.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(225.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(240.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(255.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(270.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(285.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(300.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(315.0) translate(0,-102)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(330.0) translate(0,-102)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(345.0) translate(0,-102)"/></g></svg></div>
+    <div class="orbit o2"><svg class="spin" viewBox="-120 -120 240 240"><g fill="none" stroke="#2ee6ff" stroke-linecap="round"><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(0.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(18.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(36.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(54.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(72.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(90.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(108.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(126.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(144.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(162.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(180.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(198.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(216.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(234.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(252.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(270.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(288.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(306.0) translate(0,-84)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(324.0) translate(0,-84)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(342.0) translate(0,-84)"/></g></svg></div>
+    <div class="orbit o3"><svg class="spin" viewBox="-120 -120 240 240"><g fill="none" stroke="#5b7bbd" stroke-linecap="round"><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(0.0) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(12.9) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(25.7) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(38.6) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(51.4) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(64.3) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(77.1) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(90.0) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(102.9) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(115.7) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(128.6) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(141.4) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(154.3) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(167.1) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(180.0) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(192.9) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(205.7) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(218.6) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(231.4) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(244.3) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(257.1) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(270.0) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(282.9) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(295.7) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(308.6) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(321.4) translate(0,-112)"/><rect x="-15" y="-7" width="30" height="14" rx="7" stroke-width="4" transform="rotate(334.3) translate(0,-112)"/><line x1="-10" x2="10" stroke-width="5" transform="rotate(347.1) translate(0,-112)"/></g></svg></div>
+    <svg class="core" viewBox="-24 -28 48 56"><polygon points="0,-26 22,-13 0,0 -22,-13" fill="#ffe08a"/><polygon points="-22,-13 0,0 0,26 -22,13" fill="#ffc233"/><polygon points="22,-13 0,0 0,26 22,13" fill="#b98200"/></svg>
+  </div>
+</header>
+
+<style>
+.sec-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px}
+.sec-head .no{font-family:var(--mono);font-size:.8rem;color:#03131a;background:var(--cy);padding:1px 9px;border-radius:2px;font-weight:500;align-self:center}
+.sec-head h2{font-size:1.35rem}
+.missions{list-style:none;margin:0;padding:12px 14px;border:1px dashed rgba(46,230,255,.3);background:rgba(46,230,255,.035);border-radius:3px;display:flex;flex-direction:column;gap:6px}
+.missions li{display:flex;gap:10px;align-items:flex-start}
+.missions li::before{content:"";flex:none;width:18px;height:18px;margin-top:4px;border:2px solid var(--muted);border-radius:4px}
+.missions li.done{color:var(--ok)}
+.missions li.done::before{content:"✓";box-shadow:0 0 10px var(--ok);border-color:var(--ok);background:var(--ok);color:var(--surface);font-size:13px;line-height:15px;text-align:center;font-weight:700}
+.msg{min-height:1.65em;color:var(--muted)}
+.msg b{color:var(--ink)}
+.deed{border:1px solid var(--line);border-left:4px solid var(--block);border-radius:3px;background:rgba(6,10,20,.6);padding:16px;max-width:460px;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center}
+.deed h3{grid-column:1/-1;margin:0;font-family:var(--display);font-size:1.05rem}
+.deed input{border:1px solid var(--line);border-radius:3px;padding:5px 10px;background:var(--bg);width:100%;min-width:0}
+</style>
+<section class="panel" id="s1">
+  <div class="sec-head"><span class="no">ตอนที่ 1</span><h2>Traditional Ledger: บัญชีแบบดั้งเดิม</h2></div>
+  <p>นายกอล์ฟซื้อที่ดิน 10 ไร่ ข้อมูลโฉนดถูกเก็บในฐานข้อมูลธรรมดา ลองสวมบท Hacker แล้วแก้ชื่อเจ้าของที่ดิน</p>
+  <ul class="missions"><li data-m="1">ภารกิจ 1: แก้ชื่อเจ้าของที่ดินเป็นชื่ออื่น แล้วดูว่าระบบแจ้งเตือนหรือไม่</li></ul>
+  <div class="deed">
+    <h3>โฉนดที่ดิน</h3>
+    <label for="deedOwner">เจ้าของที่ดิน</label><input id="deedOwner" value="นายกอล์ฟ" autocomplete="off">
+    <span>ขนาดที่ดิน</span><span>10 ไร่</span>
+    <span>สถานะระบบ</span><span><span class="pill">ไม่พบความผิดปกติ</span></span>
+  </div>
+  <p class="msg" id="msg1" aria-live="polite">ยังไม่มีการแก้ไข</p>
+</section>
+
+<style>
+.chain{display:flex;align-items:center;overflow-x:auto;padding:6px 2px 12px}
+.blk{flex:none;width:232px;border:1px solid var(--line);border-top:4px solid var(--block);border-radius:3px;padding:12px;background:var(--surface);box-shadow:0 -6px 18px -8px rgba(255,194,51,.55);transition:box-shadow .25s,background .25s;display:flex;flex-direction:column;gap:8px}
+.blk.chg,.blk.bad{border-top-color:var(--bad);box-shadow:0 -6px 18px -8px rgba(255,95,122,.8)}
+.blk.bad{background:var(--badbg)}
+.blk-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600}
+.blk label{font-size:.8rem;color:var(--muted)}
+.blk textarea{width:100%;height:74px;resize:none;border:1px solid var(--line);border-radius:3px;padding:6px 8px;background:var(--bg);line-height:1.45;font-size:.92rem}
+.kv{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--muted)}
+.kv code{color:var(--cy)}
+.kv code.mis{color:var(--bad);font-weight:500;text-decoration:underline wavy}
+.link{flex:none;width:38px;height:4px;background:var(--block);position:relative;box-shadow:0 0 10px var(--block)}
+.link.broken{box-shadow:none;background:repeating-linear-gradient(90deg,var(--bad) 0 6px,transparent 6px 11px)}
+.link.broken::after{content:"✕";position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);color:var(--bad);font-weight:700;background:var(--surface);border-radius:50%;width:20px;height:20px;line-height:20px;text-align:center;font-size:13px}
+.addrow input{flex:1;min-width:200px;border:1px solid var(--line);border-radius:3px;padding:7px 10px;background:var(--bg)}
+</style>
+<section class="panel" id="s2">
+  <div class="sec-head"><span class="no">ตอนที่ 2</span><h2>Immutable Ledger: บัญชีที่แก้แล้วถูกจับได้</h2></div>
+  <p>ข้อมูลชุดเดียวกันถูกเก็บเป็น Block ต่อกันด้วยค่า Hash แต่ละ Block เก็บ Hash ของ Block ก่อนหน้าไว้ในช่อง Prev Hash ลองแก้ข้อมูลในช่อง Data แล้วสังเกตค่า Hash และเส้นเชื่อมระหว่าง Block</p>
+  <ul class="missions">
+    <li data-m="2">ภารกิจ 2: แก้ข้อมูลใน Block 1 แล้วสังเกตว่า Hash เปลี่ยนและ Chain ขาดที่ตำแหน่งใด</li>
+    <li data-m="3">ภารกิจ 3: กดคืนค่าเดิม แล้วเพิ่ม Block ใหม่ 1 Block ดูว่า Prev Hash ของ Block ใหม่มาจากไหน</li>
+    <li data-m="4">ภารกิจ 4 (ท้าทาย): แก้ข้อมูลอีกครั้ง แล้วกดคำนวณ Hash ใหม่ทั้ง Chain เพื่อซ่อนร่องรอย ระบบยังจับได้หรือไม่</li>
+  </ul>
+  <div class="chain" id="chain2"></div>
+  <div class="row addrow">
+    <label for="newData2" class="mono">Data ใหม่</label>
+    <input id="newData2" value="นายกอล์ฟ ขายที่ดิน 3 ไร่ ให้ นายเอก" autocomplete="off">
+    <button class="btn" id="add2">เพิ่ม Block</button>
+  </div>
+  <div class="row">
+    <button class="btn ghost" id="reset2">คืนค่าเดิม</button>
+    <button class="btn ghost" id="relink2">คำนวณ Hash ใหม่ทั้ง Chain</button>
+  </div>
+  <p class="msg" id="msg2" aria-live="polite">Chain ปกติ ทุก Prev Hash ตรงกับ Hash ของ Block ก่อนหน้า</p>
+</section>
+
+<style>
+.net-wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:760px){.net-wrap{grid-template-columns:1fr}}
+#net{width:100%;height:auto;border:1px solid var(--line);border-radius:3px;background:radial-gradient(circle at 50% 50%,rgba(46,230,255,.08),transparent 70%),var(--bg)}
+#net line{stroke:#2c4474;stroke-width:2.5}
+#net line.hot{stroke:var(--block);stroke-width:4;filter:drop-shadow(0 0 5px var(--block))}
+.peer{cursor:pointer}
+.peer circle{fill:var(--surface);stroke:var(--ok);stroke-width:3;transition:fill .25s;filter:drop-shadow(0 0 6px currentColor)}
+.peer{color:var(--ok)}.peer.bad{color:var(--bad)}.peer.warn{color:var(--accent)}.peer.sync{color:transparent}
+.peer.fresh .nm,.peer.fresh .ct{fill:#03131a}
+.peer.bad circle{stroke:var(--bad);fill:var(--badbg)}
+.peer.warn circle{stroke:var(--accent);fill:var(--warnbg)}
+.peer.sync circle{stroke:var(--muted)}
+.peer.fresh circle{fill:var(--block)}
+.peer.sel circle{stroke-width:7}
+.peer text{fill:var(--ink);font-family:var(--body);text-anchor:middle;pointer-events:none}
+.peer .nm{font-weight:600;font-size:15px}.peer .ct{font-size:11px;font-family:var(--mono)}
+.peer .st{font-size:12px;fill:var(--muted)}
+.peer.bad .st{fill:var(--bad);font-weight:600}
+.side{display:flex;flex-direction:column;gap:12px}
+.side h3{margin:0;font-size:1rem}
+.side input{width:100%;border:1px solid var(--line);border-radius:3px;padding:7px 10px;background:var(--bg)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;font-size:.85rem}
+</style>
+<section class="panel" id="s3">
+  <div class="sec-head"><span class="no">ตอนที่ 3</span><h2>Distributed P2P Network: ทุกเครื่องถือสำเนาเดียวกัน</h2></div>
+  <p>เครือข่ายนี้มี 6 Peer แต่ละเครื่องเก็บ Blockchain ชุดเดียวกัน และเชื่อมต่อกับ Peer บางเครื่องเท่านั้น คลิกที่ Peer เพื่อดูสำเนาของเครื่องนั้น</p>
+  <ul class="missions">
+    <li data-m="5">ภารกิจ 5: บันทึก Transaction ใหม่ที่ Peer ใดก็ได้ แล้วดูลำดับที่ Block กระจายไปทีละเครื่อง</li>
+    <li data-m="6">ภารกิจ 6: แฮก Peer 1 เครื่อง แล้วกดให้เครือข่ายตรวจสอบ ข้อมูลของเครื่องนั้นเป็นอย่างไร</li>
+    <li data-m="7">ภารกิจ 7 (ท้าทาย): ทำให้ทั้งเครือข่ายยอมรับข้อมูลของ Hacker ให้ได้ ต้องแฮกอย่างน้อยกี่เครื่อง</li>
+  </ul>
+  <div class="net-wrap">
+    <div>
+      <svg id="net" viewBox="0 0 640 380" role="group" aria-label="แผนผังเครือข่าย 6 Peer"></svg>
+      <div class="legend" style="margin-top:8px"><span class="pill">ตรงกับเครือข่าย</span><span class="pill bad">ไม่ตรงหรือ Chain ขาด</span><span class="pill warn">ตกลงกันไม่ได้</span></div>
+    </div>
+    <div class="side">
+      <h3 id="selTitle" style="font-family:var(--display);color:var(--cy)">Peer ที่เลือก: A</h3>
+      <div>
+        <label for="newData3">Transaction ใหม่</label>
+        <input id="newData3" value="นางสาวฝน ขายที่ดิน 1 ไร่ ให้ นายเอก" autocomplete="off">
+      </div>
+      <div class="row">
+        <button class="btn" id="add3">บันทึกที่ Peer นี้</button>
+        <button class="btn ghost" id="hack3">แฮก Peer นี้</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="verify3">ให้เครือข่ายตรวจสอบ</button>
+        <button class="btn ghost" id="reset3">เริ่มใหม่</button>
+      </div>
+      <p style="font-size:.88rem;color:var(--muted)">ปุ่มแฮกจะแก้ Block 1 เป็นชื่อ Hacker แล้วคำนวณ Hash ใหม่ทั้ง Chain ให้ดูปกติ หรือจะพิมพ์แก้ในช่อง Data ด้านล่างเองก็ได้</p>
+    </div>
+  </div>
+  <p class="msg" id="msg3" aria-live="polite">ทุก Peer มีข้อมูลตรงกัน</p>
+  <div class="chain" id="chain3"></div>
+</section>
+
+<style>
+.ask ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;max-width:72ch}
+</style>
+<section class="panel ask">
+  <div class="sec-head"><span class="no">ท้าย Lab</span><h2>คำถามสรุปผล</h2></div>
+  <ol>
+    <li>ในตอนที่ 1 และตอนที่ 2 เมื่อข้อมูลถูกแก้ไข ผลที่เกิดขึ้นต่างกันอย่างไร เพราะเหตุใด</li>
+    <li>จากภารกิจ 4 เมื่อ Hacker คำนวณ Hash ใหม่ทั้ง Chain แล้ว Chain เครื่องเดียวยังปลอดภัยหรือไม่ และ Distributed P2P Network ช่วยแก้ปัญหานี้อย่างไร</li>
+    <li>จากภารกิจ 6 และ 7 เครือข่ายใช้อะไรตัดสินว่าข้อมูลชุดใดถูกต้อง และ Hacker ต้องแฮกกี่เครื่องจาก 6 เครื่องจึงจะสำเร็จ</li>
+  </ol>
+</section>
+
+</main>
+<script>
+// ---------- SHA-256 (ทำงานแบบ synchronous) ----------
+const sha256=(()=>{
+  const pr=[];for(let n=2;pr.length<64;n++)if(pr.every(p=>n%p))pr.push(n);
+  const fr=x=>((x-Math.floor(x))*4294967296)>>>0;
+  const K=pr.map(p=>fr(Math.cbrt(p))),H0=pr.slice(0,8).map(p=>fr(Math.sqrt(p)));
+  const rr=(x,n)=>(x>>>n)|(x<<(32-n));
+  return s=>{
+    const m=new TextEncoder().encode(s),l=m.length,n=((l+8>>6)+1)*16,w=new Uint32Array(n);
+    for(let i=0;i<l;i++)w[i>>2]|=m[i]<<(24-(i%4)*8);
+    w[l>>2]|=0x80<<(24-(l%4)*8);w[n-2]=Math.floor(l/536870912);w[n-1]=(l*8)>>>0;
+    const h=H0.slice(),W=new Uint32Array(64);
+    for(let o=0;o<n;o+=16){
+      for(let i=0;i<64;i++)W[i]=i<16?w[o+i]:(W[i-16]+(rr(W[i-15],7)^rr(W[i-15],18)^(W[i-15]>>>3))+W[i-7]+(rr(W[i-2],17)^rr(W[i-2],19)^(W[i-2]>>>10)))>>>0;
+      let [a,b,c,d,e,f,g,k]=h;
+      for(let i=0;i<64;i++){
+        const t1=(k+(rr(e,6)^rr(e,11)^rr(e,25))+((e&f)^(~e&g))+K[i]+W[i])>>>0;
+        const t2=((rr(a,2)^rr(a,13)^rr(a,22))+((a&b)^(a&c)^(b&c)))>>>0;
+        k=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;
+      }
+      [a,b,c,d,e,f,g,k].forEach((v,i)=>h[i]=(h[i]+v)>>>0);
+    }
+    return h.map(v=>v.toString(16).padStart(8,'0')).join('');
+  };
+})();
+
+// ---------- โมเดล Blockchain ----------
+const GEN='0000000000';
+const H=(i,prev,data)=>sha256(i+'|'+prev+'|'+data).slice(0,10);
+const append=(ch,data)=>{const i=ch.length,prev=i?ch[i-1].hash:GEN,hash=H(i,prev,data);ch.push({data,prev,hash,sealed:hash});return ch};
+const mk=arr=>arr.reduce(append,[]);
+const edit=(ch,i,v)=>{ch[i].data=v;ch[i].hash=H(i,ch[i].prev,v)};
+const relink=ch=>ch.forEach((b,i)=>{b.prev=i?ch[i-1].hash:GEN;b.hash=b.sealed=H(i,b.prev,b.data)});
+const clone=ch=>ch.map(b=>({...b}));
+const fp=ch=>ch.map(b=>b.data+'#'+b.prev+'#'+b.hash).join('|');
+const valid=ch=>ch.every((b,i)=>b.hash===b.sealed&&(i===0||b.prev===ch[i-1].hash));
+const firstBreak=ch=>ch.findIndex((b,i)=>i>0&&b.prev!==ch[i-1].hash);
+const SEED=['เริ่มต้นระบบทะเบียนที่ดิน','นายกอล์ฟ ซื้อที่ดิน 10 ไร่','นายกอล์ฟ โอนที่ดิน 2 ไร่ ให้ นางสาวฝน','นางสาวฝน จำนองที่ดิน 2 ไร่ กับธนาคาร'];
+
+// ---------- ภารกิจ ----------
+const done=new Set();
+function mission(n){
+  if(done.has(n))return;done.add(n);
+  document.querySelector('[data-m="'+n+'"]').classList.add('done');
+  progText.textContent='ภารกิจสำเร็จ '+done.size+'/7';progBar.style.width=(done.size/7*100)+'%';
+}
+const $=id=>document.getElementById(id);
+const say=(id,html)=>{$(id).innerHTML=html};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---------- ส่วนแสดง Chain (ใช้ทั้งตอนที่ 2 และ 3) ----------
+function chainView(el,getChain,onEdit){
+  function build(){
+    el.innerHTML='';
+    getChain().forEach((b,i)=>{
+      if(i){const l=document.createElement('div');l.className='link';el.appendChild(l)}
+      const d=document.createElement('div');d.className='blk';
+      const tid=el.id+'-d'+i;
+      d.innerHTML='<div class="blk-top"><span>Block '+i+(i?'':' (Genesis)')+'</span><span class="pill"></span></div>'+
+        '<label for="'+tid+'">Data</label><textarea id="'+tid+'" spellcheck="false"></textarea>'+
+        '<div class="kv"><span>Prev Hash</span><code class="pv"></code></div><div class="kv"><span>Hash</span><code class="hs"></code></div>';
+      d.querySelector('textarea').addEventListener('input',e=>{onEdit(i,e.target.value);update()});
+      el.appendChild(d);
+    });
+    update();
+  }
+  function update(){
+    const ch=getChain(),blks=el.querySelectorAll('.blk'),links=el.querySelectorAll('.link');
+    if(blks.length!==ch.length)return build();
+    let cut=false;
+    ch.forEach((b,i)=>{
+      const brk=i>0&&b.prev!==ch[i-1].hash;cut=cut||brk;
+      const chg=b.hash!==b.sealed,d=blks[i],pill=d.querySelector('.pill'),ta=d.querySelector('textarea');
+      d.className='blk'+(cut?' bad':chg?' chg':'');
+      pill.className='pill'+(cut||chg?' bad':'');
+      pill.textContent=cut?'Chain ขาด':chg?'ข้อมูลถูกแก้ไข':'ปกติ';
+      if(document.activeElement!==ta)ta.value=b.data;
+      const pv=d.querySelector('.pv');pv.textContent=b.prev;pv.className='pv'+(brk?' mis':'');
+      d.querySelector('.hs').textContent=b.hash;
+      if(i)links[i-1].className='link'+(brk?' broken':'');
+    });
+  }
+  return {build,update};
+}
+
+// ---------- ตอนที่ 1 ----------
+$('deedOwner').addEventListener('input',e=>{
+  const v=e.target.value.trim();
+  if(v&&v!=='นายกอล์ฟ'){mission(1);say('msg1','เจ้าของที่ดินกลายเป็น <b>'+esc(v)+'</b> แล้ว ไม่มีการแจ้งเตือนใด ๆ และไม่มีหลักฐานว่าข้อมูลเคยถูกแก้');}
+  else say('msg1','ยังไม่มีการแก้ไข');
+});
+
+// ---------- ตอนที่ 2 ----------
+let c2=mk(SEED),dirty2=false;
+const v2=chainView($('chain2'),()=>c2,(i,v)=>{edit(c2,i,v);dirty2=true;status2()});
+function status2(){
+  const k=firstBreak(c2),chg=c2.findIndex(b=>b.hash!==b.sealed);
+  if(k>0){mission(2);say('msg2','Hash ของ Block '+(k-1)+' เปลี่ยนเป็น <code>'+c2[k-1].hash+'</code> แต่ Block '+k+' ยังเก็บ Prev Hash เดิม <code>'+c2[k].prev+'</code> ไว้ <b>Chain จึงขาดระหว่าง Block '+(k-1)+' กับ Block '+k+'</b>');}
+  else if(chg>=0)say('msg2','Hash ของ Block '+chg+' เปลี่ยนไปจากตอนบันทึก แต่ไม่มี Block ถัดไปมาเทียบ Prev Hash ลองแก้ Block ที่อยู่ก่อนหน้านี้ดู');
+  else say('msg2','Chain ปกติ ทุก Prev Hash ตรงกับ Hash ของ Block ก่อนหน้า');
+}
+$('add2').onclick=()=>{
+  const v=$('newData2').value.trim();if(!v)return say('msg2','พิมพ์ข้อมูลในช่อง Data ใหม่ก่อน');
+  if(!valid(c2))return say('msg2','Chain กำลังขาดอยู่ กดคืนค่าเดิมก่อน แล้วจึงเพิ่ม Block');
+  append(c2,v);v2.build();mission(3);
+  const b=c2[c2.length-1];say('msg2','เพิ่ม Block '+(c2.length-1)+' แล้ว Prev Hash <code>'+b.prev+'</code> คือ Hash ของ Block '+(c2.length-2));
+  $('chain2').scrollLeft=1e5;
+};
+$('reset2').onclick=()=>{c2=mk(SEED);dirty2=false;v2.build();status2()};
+$('relink2').onclick=()=>{
+  const was=dirty2&&(!valid(c2)||fp(c2)!==fp(mk(c2.map(b=>b.data))));
+  const tampered=c2.some((b,i)=>i<SEED.length&&b.data!==SEED[i]);
+  relink(c2);v2.update();
+  if(tampered){mission(4);say('msg2','ทุก Block กลับมาแสดงว่าปกติ ทั้งที่ข้อมูลถูกแก้ไปแล้ว <b>Chain เครื่องเดียวจึงยังไม่พอ</b> ต้องมีเครื่องอื่นถือสำเนาไว้เทียบ ไปต่อที่ตอนที่ 3');}
+  else say('msg2','คำนวณ Hash ใหม่แล้ว แต่ยังไม่ได้แก้ข้อมูลเดิม ลองแก้ข้อมูลใน Block 1 ก่อนแล้วกดอีกครั้ง');
+};
+v2.build();
+
+// ---------- ตอนที่ 3 ----------
+const P=[{n:'A',x:110,y:80},{n:'B',x:330,y:60},{n:'C',x:540,y:120},{n:'D',x:310,y:195},{n:'E',x:130,y:290},{n:'F',x:480,y:300}];
+const E=[[0,1],[0,3],[1,3],[3,2],[0,4],[4,5],[2,5],[3,5]];
+let chains,truth,sel=0,busy=false,fresh=new Set(),hot=new Set();
+function reset3(){chains=P.map(()=>mk(SEED));truth=fp(chains[0]);sel=0;busy=false;fresh.clear();hot.clear()}
+reset3();
+function tally(){ // นับเสียงเฉพาะ Chain ที่ไม่ขาด ต้องได้เกินครึ่งของทั้งเครือข่าย
+  const cnt={};chains.forEach(c=>{if(valid(c)){const k=fp(c);cnt[k]=(cnt[k]||0)+1}});
+  let win=null,best=0;for(const k in cnt)if(cnt[k]>best){best=cnt[k];win=k}
+  return best>P.length/2?{win,best}:{win:null,best};
+}
+function peerState(i,t){
+  if(busy)return ['sync',''];
+  if(!valid(chains[i]))return ['bad','Chain ขาด'];
+  if(!t.win)return ['warn','ตกลงกันไม่ได้'];
+  return fp(chains[i])===t.win?['','ตรงกัน']:['bad','ไม่ตรงเครือข่าย'];
+}
+function drawNet(){
+  const t=tally(),svg=$('net'),hadFocus=svg.contains(document.activeElement);
+  let s='';
+  E.forEach(([a,b],k)=>s+='<line class="'+(hot.has(k)?'hot':'')+'" x1="'+P[a].x+'" y1="'+P[a].y+'" x2="'+P[b].x+'" y2="'+P[b].y+'"/>');
+  P.forEach((p,i)=>{
+    const [cls,lab]=peerState(i,t);
+    s+='<g class="peer '+cls+(fresh.has(i)?' fresh':'')+(i===sel?' sel':'')+'" data-i="'+i+'" tabindex="0" role="button" aria-pressed="'+(i===sel)+'" aria-label="Peer '+p.n+' '+lab+'">'+
+      '<circle cx="'+p.x+'" cy="'+p.y+'" r="34"/><text class="nm" x="'+p.x+'" y="'+(p.y+1)+'">Peer '+p.n+'</text>'+
+      '<text class="ct" x="'+p.x+'" y="'+(p.y+17)+'">'+chains[i].length+' Block</text><text class="st" x="'+p.x+'" y="'+(p.y+56)+'">'+lab+'</text></g>';
+  });
+  svg.innerHTML=s;
+  if(hadFocus)svg.querySelector('.sel').focus();
+  $('selTitle').textContent='Peer ที่เลือก: '+P[sel].n;
+  ['add3','hack3','verify3'].forEach(id=>$(id).disabled=busy);
+}
+const v3=chainView($('chain3'),()=>chains[sel],(i,v)=>{if(busy)return;edit(chains[sel],i,v);drawNet();note3()});
+function note3(){
+  const t=tally(),bad=P.filter((p,i)=>!valid(chains[i])||(t.win&&fp(chains[i])!==t.win)).map(p=>p.n);
+  if(!t.win)say('msg3','ไม่มีข้อมูลชุดใดที่ Peer เกินครึ่งถือตรงกัน <b>เครือข่ายตกลงกันไม่ได้</b>');
+  else if(bad.length)say('msg3','Peer '+bad.join(', ')+' มีข้อมูลไม่ตรงกับ Peer ส่วนใหญ่ ('+t.best+' จาก 6 เครื่อง) กดให้เครือข่ายตรวจสอบเพื่อดูผล');
+  else say('msg3','ทุก Peer มีข้อมูลตรงกัน');
+}
+function pick(i){if(busy)return;sel=i;drawNet();v3.build()}
+$('net').addEventListener('click',e=>{const g=e.target.closest('.peer');if(g)pick(+g.dataset.i)});
+$('net').addEventListener('keydown',e=>{const g=e.target.closest('.peer');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+g.dataset.i)}});
+
+$('add3').onclick=()=>{
+  const v=$('newData3').value.trim();if(!v)return say('msg3','พิมพ์ Transaction ใหม่ก่อน');
+  const t=tally();
+  if(!t.win||chains.some(c=>fp(c)!==t.win))return say('msg3','ยังมี Peer ที่ข้อมูลไม่ตรงกัน กดให้เครือข่ายตรวจสอบก่อน แล้วจึงบันทึก Transaction ใหม่');
+  const blk={...append(clone(chains[sel]),v).pop()};
+  busy=true;const seen=new Set([sel]);let level=[sel],order=[P[sel].n];
+  chains[sel].push({...blk});fresh.add(sel);drawNet();v3.build();
+  say('msg3','Peer '+P[sel].n+' บันทึก Block ใหม่ กำลังส่งต่อให้ Peer ที่เชื่อมต่อกัน');
+  (function step(){
+    const next=[];hot.clear();
+    E.forEach(([a,b],k)=>level.forEach(u=>{const w=a===u?b:b===u?a:-1;if(w>=0&&!seen.has(w)){seen.add(w);next.push(w);hot.add(k)}}));
+    if(!next.length){busy=false;fresh.clear();hot.clear();truth=fp(chains[0]);drawNet();mission(5);
+      return say('msg3','อัปเดตครบทุกเครื่องแล้ว ลำดับการกระจาย: <b>'+order.join(' → ')+'</b> เครื่องที่เชื่อมต่อกันโดยตรงได้รับก่อน');}
+    setTimeout(()=>{next.forEach(w=>{chains[w].push({...blk});fresh.add(w)});order.push(next.map(w=>P[w].n).join(', '));level=next;drawNet();setTimeout(step,450)},650);
+    drawNet();
+  })();
+};
+$('hack3').onclick=()=>{
+  const c=chains[sel];c[1].data='Hacker ซื้อที่ดิน 10 ไร่';relink(c);drawNet();v3.build();note3();
+};
+$('verify3').onclick=()=>{
+  const t=tally();
+  if(!t.win)return say('msg3','ไม่มีข้อมูลชุดใดได้เสียงเกินครึ่ง (ต้องมากกว่า 3 จาก 6 เครื่อง) <b>เครือข่ายตกลงกันไม่ได้</b> จึงยังไม่แก้ไขเครื่องใด');
+  const src=chains.find(c=>valid(c)&&fp(c)===t.win),fixed=[];
+  chains.forEach((c,i)=>{if(fp(c)!==t.win){chains[i]=clone(src);fixed.push(i)}});
+  if(!fixed.length)return say('msg3','ตรวจสอบแล้ว ทุก Peer มีข้อมูลตรงกัน ไม่ต้องแก้ไข');
+  const names=fixed.map(i=>P[i].n).join(', ');
+  fixed.forEach(i=>fresh.add(i));drawNet();v3.build();
+  setTimeout(()=>{fresh.clear();drawNet()},1200);
+  if(t.win===truth){mission(6);say('msg3','Peer '+names+' มีข้อมูลไม่ตรงกับ Peer ส่วนใหญ่ เครือข่ายจึง<b>นำสำเนาที่ถูกต้องมาเขียนทับ</b> ข้อมูลที่ Hacker แก้หายไป');}
+  else{mission(7);truth=t.win;say('msg3','Peer '+names+' ถูกเขียนทับด้วยข้อมูลของ Hacker เพราะ <b>'+t.best+' จาก 6 เครื่อง</b>ถือข้อมูลชุดนั้น เครือข่ายเชื่อเสียงส่วนใหญ่ Hacker จึงต้องยึดเครื่องให้ได้เกินครึ่ง');}
+};
+$('reset3').onclick=()=>{reset3();drawNet();v3.build();note3()};
+drawNet();v3.build();
+</script>
+</body>
+</html>
